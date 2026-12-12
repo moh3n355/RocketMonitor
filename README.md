@@ -142,13 +142,6 @@ Pick a theme and screen from the right-click menu. Settings are saved in `%APPDA
 
 ---
 
-## 🗺️ Roadmap
-
-- [ ] Desktop notification on IP change
-- [ ] DNS leak check
-- [ ] IP change log to file
-- [ ] IPv6 support
-
 ## 🤝 Contributing
 
 Issues and pull requests are welcome. To add a built-in flag, add it to the `STRIPES` table or to `draw_flag()`.
