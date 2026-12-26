@@ -2,6 +2,8 @@ package com.moh3n.rocketmonitor
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -39,42 +41,67 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
+        super.onRequestPermissionsResult(code, perms, res)
+        refresh()
+    }
+
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    private fun notificationsOk() =
+        getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+
     private fun refresh() {
-        val allowed = Settings.canDrawOverlays(this)
-        val on = prefs.getBoolean("enabled", false) && allowed
+        val ok = notificationsOk()
+        val on = prefs.getBoolean("enabled", false) && ok
         updating = true
         showSwitch.isChecked = on
         updating = false
-        status.text = if (allowed) "Overlay permission: allowed" else "Overlay permission: not allowed yet"
-        if (on) startForegroundService(Intent(this, OverlayService::class.java))
+        status.text = if (ok) "Notifications: allowed" else "Notifications: blocked. Allow them to see the ping."
+        if (on) startForegroundService(Intent(this, PingService::class.java))
     }
 
     private fun enable() {
-        if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "Allow \"Display over other apps\" first", Toast.LENGTH_LONG).show()
-            openOverlaySettings()
-            updating = true; showSwitch.isChecked = false; updating = false
-            return
-        }
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
         prefs.edit().putBoolean("enabled", true).apply()
-        startForegroundService(Intent(this, OverlayService::class.java))
+        startForegroundService(Intent(this, PingService::class.java))
     }
 
     private fun disable() {
         prefs.edit().putBoolean("enabled", false).apply()
-        stopService(Intent(this, OverlayService::class.java))
+        stopService(Intent(this, PingService::class.java))
     }
 
-    private fun openOverlaySettings() {
+    private fun openAppSettings() {
         startActivity(
-            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        )
+    }
+
+    private fun openAutostart() {
+        try {
+            startActivity(
+                Intent().setComponent(
+                    ComponentName(
+                        "com.miui.securitycenter",
+                        "com.miui.permcenter.autostart.AutoStartManagementActivity"
+                    )
+                )
+            )
+        } catch (_: Exception) {
+            Toast.makeText(this, "Open the app settings and allow Autostart", Toast.LENGTH_LONG).show()
+            openAppSettings()
+        }
+    }
+
+    private fun openNotificationSettings() {
+        startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
         )
     }
 
@@ -87,14 +114,9 @@ class MainActivity : Activity() {
         status = TextView(this).apply { setPadding(0, dp(8), 0, dp(8)) }
         root.addView(status)
 
-        root.addView(Button(this).apply {
-            text = "Allow display over other apps"
-            setOnClickListener { openOverlaySettings() }
-        })
-
         showSwitch = Switch(this).apply {
             text = "Show ping"
-            setPadding(0, dp(16), 0, dp(8))
+            setPadding(0, dp(12), 0, dp(8))
             setOnCheckedChangeListener { _, on ->
                 if (updating) return@setOnCheckedChangeListener
                 if (on) enable() else disable()
@@ -109,19 +131,34 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("boot", on).apply() }
         })
 
-        slider(root, "Horizontal position", "x", 0, 400, 88, " dp")
-        slider(root, "Vertical offset", "y", -20, 40, 0, " dp")
-        slider(root, "Text size", "size", 10, 24, 14, " sp")
         slider(root, "Update every", "interval", 1, 10, 2, " s")
-
         field(root, "Ping target (IP or host)", "host", "8.8.8.8", false) { Cfg.validHost(it) }
-        field(root, "Green below (ms)", "t1", "100", true) { it.toIntOrNull() in 1..5000 }
-        field(root, "Amber below (ms)", "t2", "300", true) { it.toIntOrNull() in 1..5000 }
+        field(root, "Good below (ms)", "t1", "100", true) { it.toIntOrNull() in 1..5000 }
+        field(root, "Medium below (ms)", "t2", "300", true) { it.toIntOrNull() in 1..5000 }
 
         root.addView(TextView(this).apply {
-            text = "If the number disappears after a while, set battery usage for this app to Unrestricted in system settings."
+            text = "Keep running"
+            textSize = 18f
+            setPadding(0, dp(28), 0, dp(4))
+        })
+        root.addView(Button(this).apply {
+            text = "1. Autostart: allow"
+            setOnClickListener { openAutostart() }
+        })
+        root.addView(Button(this).apply {
+            text = "2. Battery: open app settings"
+            setOnClickListener { openAppSettings() }
+        })
+        root.addView(Button(this).apply {
+            text = "3. Notification settings"
+            setOnClickListener { openNotificationSettings() }
+        })
+        root.addView(TextView(this).apply {
+            text = "In app settings choose Battery saver > No restrictions. " +
+                "In notification settings make sure the status bar icon is allowed. " +
+                "If Xiaomi stops the app, add the RocketMonitor tile to quick settings to turn it back on."
             textSize = 12f
-            setPadding(0, dp(20), 0, 0)
+            setPadding(0, dp(12), 0, 0)
         })
         return ScrollView(this).apply { addView(root) }
     }
