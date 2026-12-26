@@ -160,8 +160,7 @@ class PingService : Service() {
 
     private fun update() {
         val n = build()
-        val key = n.extras.getCharSequence(Notification.EXTRA_TITLE) + "|" +
-            n.extras.getCharSequence(Notification.EXTRA_TEXT) + "|" + n.color + "|" + iconKey
+        val key = "${n.extras.getCharSequence(Notification.EXTRA_TITLE)}|" + "${n.extras.getCharSequence(Notification.EXTRA_TEXT)}|${n.color}|$iconKey"
         if (key == lastKey) return
         lastKey = key
         lastNotif = n
